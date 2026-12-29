@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlgoLab Studio — Interactive DSA & Pathfinding Visualizer</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    :root {
+      color-scheme: dark;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+      margin: 0;
+      min-height: 100vh;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Bar chart styling */
+    .bar {
+      transition: height 90ms ease, background-color 90ms ease;
+      border-top-left-radius: 3px;
+      border-top-right-radius: 3px;
+    }
+
+    /* Pathfinding grid */
+    .grid-board {
+      display: grid;
+      gap: 2px;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .cell {
+      aspect-ratio: 1 / 1;
+      border-radius: 3px;
+      background-color: #131b2e;
+      transition: background-color 110ms ease, transform 110ms ease;
+      cursor: pointer;
+    }
+
+    .cell:hover {
+      background-color: #1f2b47;
+    }
+
+    .cell-wall {
+      background-color: #475569;
+      transform: scale(0.95);
+    }
+
+    .cell-start {
+      background-color: #10b981 !important;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
+    }
+
+    .cell-end {
+      background-color: #f43f5e !important;
+      box-shadow: 0 0 8px rgba(244, 63, 94, 0.65);
+    }
+
+    .cell-visited {
+      background-color: #2563eb;
+      animation: popIn 220ms ease-out;
+    }
+
+    .cell-current {
+      background-color: #38bdf8;
+    }
+
+    .cell-path {
+      background-color: #f59e0b !important;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+      animation: popIn 240ms ease-out;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.55); border-radius: 9999px; }
+      70% { transform: scale(1.08); }
+      100% { transform: scale(1); border-radius: 3px; }
+    }
+
+    input[type="range"] {
+      accent-color: #6366f1;
+    }
+
+    /* Subtle scrollbar for code blocks */
+    pre::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    pre::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
+
+    <!-- Top Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-800/80">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-blue-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/20 shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 19h16M7 16V9m5 7V5m5 11v-6" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">AlgoLab Studio</h1>
+          <p class="text-xs sm:text-sm text-slate-400">Interactive DSA, Pathfinding &amp; Interview Prep • Java &amp; JavaScript</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher Tabs -->
+      <nav class="flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-1 self-start sm:self-auto" role="tablist">
+        <button id="tab-sorting" role="tab" aria-selected="true"
+          class="tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-indigo-600 text-white shadow">
+          Sorting Lab
+        </button>
+        <button id="tab-pathfinding" role="tab" aria-selected="false"
+          class="tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition text-slate-400 hover:text-white">
+          Pathfinding Grid
+        </button>
+        <button id="tab-quiz" role="tab" aria-selected="false"
+          class="tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition text-slate-400 hover:text-white">
+          Interview Quiz
+        </button>
+      </nav>
+    </header>
+
+    <!-- Toast Container -->
+    <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-800 border border-indigo-500/40 text-slate-100 text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-xl"></div>
+
+    <!-- ===================== SORTING LAB VIEW ===================== -->
+    <section id="view-sorting" class="space-y-5">
+      <!-- Controls Bar -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center gap-4 justify-between">
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex flex-col gap-1">
+            <label for="sort-algo" class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Algorithm</label>
+            <select id="sort-algo" class="bg-slate-950 border border-slate-700 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="bubble">Bubble Sort</option>
+              <option value="selection">Selection Sort</option>
+              <option value="insertion">Insertion Sort</option>
+              <option value="merge" selected>Merge Sort</option>
+              <option value="quick">Quick Sort</option>
+            </select>
+          </div>
+
+          <div class="flex flex-col gap-1 min-w-[130px]">
+            <div class="flex justify-between text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+              <label for="sort-size">Array Size</label>
+              <span id="sort-size-val" class="text-indigo-400 font-mono-code">32</span>
+            </div>
+            <input id="sort-size" type="range" min="10" max="64" value="32" class="w-full" />
+          </div>
+
+          <div class="flex flex-col gap-1 min-w-[130px]">
+            <div class="flex justify-between text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+              <label for="sort-speed">Speed</label>
+              <span id="sort-speed-val" class="text-indigo-400 font-mono-code">Fast</span>
+            </div>
+            <input id="sort-speed" type="range" min="1" max="5" value="4" class="w-full" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="btn-sort-shuffle" class="px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Shuffle
+          </button>
+          <button id="btn-sort-start" class="px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-500/20 transition">
+            Run Visualization
+          </button>
+          <button id="btn-sort-stop" disabled class="px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-400 border border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-rose-600/20 hover:text-rose-300 hover:border-rose-500/40 transition">
+            Stop
+          </button>
+        </div>
+      </div>
+
+      <!-- Visualizer + Insights Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Main Stage -->
+        <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-4 text-xs text-slate-400">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-500 inline-block"></span>Unsorted</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block"></span>Comparing</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>Swapping / Write</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block"></span>Sorted</span>
+            </div>
+            <span id="sort-status" class="text-xs font-mono-code px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 text-slate-300">Ready</span>
+          </div>
+
+          <div id="bars-container" class="h-64 sm:h-72 bg-slate-950/90 border border-slate-800/90 rounded-xl px-3 pt-4 pb-2 flex items-end gap-[2px] sm:gap-[3px]"></div>
+
+          <!-- Live Telemetry Counters -->
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <p class="text-[11px] uppercase tracking-wider text-slate-400">Comparisons</p>
+              <p id="stat-comparisons" class="text-lg sm:text-xl font-bold font-mono-code text-amber-400 mt-0.5">0</p>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <p class="text-[11px] uppercase tracking-wider text-slate-400">Writes / Swaps</p>
+              <p id="stat-swaps" class="text-lg sm:text-xl font-bold font-mono-code text-rose-400 mt-0.5">0</p>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <p class="text-[11px] uppercase tracking-wider text-slate-400">Elapsed</p>
+              <p id="stat-time" class="text-lg sm:text-xl font-bold font-mono-code text-cyan-400 mt-0.5">0.0s</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Complexity & Code Card -->
+        <aside class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <h2 id="info-title" class="text-base font-bold text-white">Merge Sort</h2>
+              <span id="info-stable" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Stable</span>
+            </div>
+            <p id="info-desc" class="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">
+              Divide-and-conquer algorithm that splits the array in half recursively, sorts each half, and merges them in linear time.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
+              <span class="text-slate-500 block">Best Time</span>
+              <span id="comp-best" class="font-mono-code font-semibold text-emerald-400">O(n log n)</span>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
+              <span class="text-slate-500 block">Average Time</span>
+              <span id="comp-avg" class="font-mono-code font-semibold text-amber-300">O(n log n)</span>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
+              <span class="text-slate-500 block">Worst Time</span>
+              <span id="comp-worst" class="font-mono-code font-semibold text-rose-400">O(n log n)</span>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5">
+              <span class="text-slate-500 block">Space</span>
+              <span id="comp-space" class="font-mono-code font-semibold text-cyan-400">O(n)</span>
+            </div>
+          </div>
+
+          <!-- Java / JS Snippet Viewer -->
+          <div class="flex flex-col flex-1 min-h-0">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+                <button id="code-lang-java" class="code-lang-btn text-[11px] font-medium px-2.5 py-1 rounded-md bg-indigo-600 text-white">Java</button>
+                <button id="code-lang-js" class="code-lang-btn text-[11px] font-medium px-2.5 py-1 rounded-md text-slate-400 hover:text-white">JavaScript</button>
+              </div>
+              <button id="btn-copy-code" class="text-[11px] text-indigo-400 hover:text-indigo-300 font-medium">Copy snippet</button>
+            </div>
+            <pre id="code-display" class="font-mono-code text-[11px] leading-relaxed bg-slate-950 border border-slate-800 rounded-xl p-3 text-slate-300 overflow-x-auto max-h-56"></pre>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===================== PATHFINDING GRID VIEW ===================== -->
+    <section id="view-pathfinding" class="hidden space-y-5">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center gap-4 justify-between">
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex flex-col gap-1">
+            <label for="path-algo" class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Search Algorithm</label>
+            <select id="path-algo" class="bg-slate-950 border border-slate-700 text-slate-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="bfs" selected>Breadth-First Search (BFS)</option>
+              <option value="dijkstra">Dijkstra's Algorithm</option>
+              <option value="dfs">Depth-First Search (DFS)</option>
+            </select>
+          </div>
+          <div class="text-xs text-slate-400 max-w-xs leading-relaxed">
+            Click or drag on grid cells to draw/erase walls. <span class="text-emerald-400 font-medium">Green</span> is start, <span class="text-rose-400 font-medium">Red</span> is target.
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="btn-grid-maze" class="px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Random Walls
+          </button>
+          <button id="btn-grid-clear" class="px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Clear Board
+          </button>
+          <button id="btn-grid-run" class="px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-500/20 transition">
+            Find Path
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-4 text-xs text-slate-400">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>Start</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>Target</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-slate-500 inline-block"></span>Wall</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-blue-600 inline-block"></span>Visited</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block"></span>Path</span>
+          </div>
+          <div class="flex items-center gap-4 text-xs font-mono-code">
+            <span class="text-slate-400">Visited: <strong id="grid-visited" class="text-blue-400">0</strong></span>
+            <span class="text-slate-400">Path length: <strong id="grid-length" class="text-amber-400">0</strong></span>
+          </div>
+        </div>
+
+        <div id="grid-board" class="grid-board max-w-4xl mx-auto"></div>
+      </div>
+    </section>
+
+    <!-- ===================== INTERVIEW QUIZ VIEW ===================== -->
+    <section id="view-quiz" class="hidden space-y-5">
+      <div class="max-w-3xl mx-auto bg-slate-900/80 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+        <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-white">Java, DSA &amp; Frontend Quick Quiz</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">6 interview-style questions to sharpen core fundamentals.</p>
+          </div>
+          <div class="text-right font-mono-code">
+            <span class="text-xs text-slate-400 block">Score</span>
+            <span id="quiz-score" class="text-lg font-bold text-emerald-400">0 / 0</span>
+          </div>
+        </div>
+
+        <div id="quiz-body" class="space-y-4">
+          <p id="quiz-progress" class="text-xs font-mono-code text-indigo-400 uppercase tracking-wider">Question 1 of 6</p>
+          <h3 id="quiz-question" class="text-base sm:text-lg font-semibold text-slate-100 leading-snug"></h3>
+          <div id="quiz-options" class="grid grid-cols-1 gap-2.5"></div>
+          <div id="quiz-feedback" class="hidden rounded-xl p-3.5 text-xs sm:text-sm leading-relaxed border"></div>
+        </div>
+
+        <div class="flex items-center justify-between pt-2">
+          <button id="btn-quiz-restart" class="px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+            Restart Quiz
+          </button>
+          <button id="btn-quiz-next" class="hidden px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
+            Next Question
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-xs text-slate-500 pt-2 pb-4">
+      Built by Divyansh Singh • Ready for GitHub Pages &amp; VS Code
+    </footer>
+  </div>
+
+  <script>
+    // ---------- Shared Helpers ----------
+    const $ = (id) => document.getElementById(id);
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    // ---------- Tab Navigation ----------
+    const views = {
+      sorting: $('view-sorting'),
+      pathfinding: $('view-pathfinding'),
+      quiz: $('view-quiz')
+    };
+    const tabs = {
+      sorting: $('tab-sorting'),
+      pathfinding: $('tab-pathfinding'),
+      quiz: $('tab-quiz')
+    };
+
+    function switchTab(target) {
+      Object.keys(views).forEach((key) => {
+        const active = key === target;
+        views[key].classList.toggle('hidden', !active);
+        tabs[key].setAttribute('aria-selected', String(active));
+        tabs[key].className = active
+          ? 'tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-indigo-600 text-white shadow'
+          : 'tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition text-slate-400 hover:text-white';
+      });
+    }
+
+    Object.keys(tabs).forEach((key) => {
+      tabs[key].addEventListener('click', () => switchTab(key));
+    });
+
+    // ---------- Algorithm Metadata & Snippets ----------
+    const ALGO_INFO = {
+      bubble: {
+        title: 'Bubble Sort',
+        stable: 'Stable',
+        desc: 'Repeatedly compares adjacent elements and swaps them when out of order. Simple to trace, ideal for teaching early-exit optimization.',
+        best: 'O(n)',
+        avg: 'O(n²)',
+        worst: 'O(n²)',
+        space: 'O(1)',
+        java: `void bubbleSort(int[] arr) {
+  for (int i = 0; i < arr.length - 1; i++) {
+    boolean swapped = false;
+    for (int j = 0; j < arr.length - i - 1; j++) {
+      if (arr[j] > arr[j + 1]) {
+        int tmp = arr[j];
+        arr[j] = arr[j + 1];
+        arr[j + 1] = tmp;
+        swapped = true;
+      }
+    }
+    if (!swapped) break;
+  }
+}`,
+        js: `function bubbleSort(arr) {
+  for (let i = 0; i < arr.length - 1; i++) {
+    let swapped = false;
+    for (let j = 0; j < arr.length - i - 1; j++) {
+      if (arr[j] > arr[j + 1]) {
+        [arr[j], arr[j + 1]] = [arr[j + 1], arr[j]];
+        swapped = true;
+      }
+    }
+    if (!swapped) break;
+  }
+  return arr;
+}`
+      },
+      selection: {
+        title: 'Selection Sort',
+        stable: 'Unstable',
+        desc: 'Selects the minimum element from the unsorted region and swaps it into position. Performs at most n − 1 swaps.',
+        best: 'O(n²)',
+        avg: 'O(n²)',
+        worst: 'O(n²)',
+        space: 'O(1)',
+        java: `void selectionSort(int[] arr) {
+  for (int i = 0; i < arr.length - 1; i++) {
+    int minIdx = i;
+    for (int j = i + 1; j < arr.length; j++) {
+      if (arr[j] < arr[minIdx]) minIdx = j;
+    }
+    int tmp = arr[i];
+    arr[i] = arr[minIdx];
+    arr[minIdx] = tmp;
+  }
+}`,
+        js: `function selectionSort(arr) {
+  for (let i = 0; i < arr.length - 1; i++) {
+    let minIdx = i;
+    for (let j = i + 1; j < arr.length; j++) {
+      if (arr[j] < arr[minIdx]) minIdx = j;
+    }
+    [arr[i], arr[minIdx]] = [arr[minIdx], arr[i]];
+  }
+  return arr;
+}`
+      },
+      insertion: {
+        title: 'Insertion Sort',
+        stable: 'Stable',
+        desc: 'Builds the sorted array one element at a time by shifting larger elements right. Very fast on small or nearly sorted inputs.',
+        best: 'O(n)',
+        avg: 'O(n²)',
+        worst: 'O(n²)',
+        space: 'O(1)',
+        java: `void insertionSort(int[] arr) {
+  for (int i = 1; i < arr.length; i++) {
+    int key = arr[i], j = i - 1;
+    while (j >= 0 && arr[j] > key) {
+      arr[j + 1] = arr[j];
+      j--;
+    }
+    arr[j + 1] = key;
+  }
+}`,
+        js: `function insertionSort(arr) {
+  for (let i = 1; i < arr.length; i++) {
+    const key = arr[i];
+    let j = i - 1;
+    while (j >= 0 && arr[j] > key) {
+      arr[j + 1] = arr[j];
+      j--;
+    }
+    arr[j + 1] = key;
+  }
+  return arr;
+}`
+      },
+      merge: {
+        title: 'Merge Sort',
+        stable: 'Stable',
+        desc: 'Divide-and-conquer algorithm that splits the array recursively in half, sorts each half, and merges them in linear time.',
+        best: 'O(n log n)',
+        avg: 'O(n log n)',
+        worst: 'O(n log n)',
+        space: 'O(n)',
+        java: `void mergeSort(int[] a, int l, int r) {
+  if (l >= r) return;
+  int m = l + (r - l) / 2;
+  mergeSort(a, l, m);
+  mergeSort(a, m + 1, r);
+  merge(a, l, m, r);
+}`,
+        js: `function mergeSort(arr) {
+  if (arr.length <= 1) return arr;
+  const mid = Math.floor(arr.length / 2);
+  return merge(
+    mergeSort(arr.slice(0, mid)),
+    mergeSort(arr.slice(mid))
+  );
+}`
+      },
+      quick: {
+        title: 'Quick Sort',
+        stable: 'Unstable',
+        desc: 'Partitions the array around a pivot so smaller elements sit left and larger sit right, then sorts both subarrays in place.',
+        best: 'O(n log n)',
+        avg: 'O(n log n)',
+        worst: 'O(n²)',
+        space: 'O(log n)',
+        java: `void quickSort(int[] a, int lo, int hi) {
+  if (lo >= hi) return;
+  int p = partition(a, lo, hi);
+  quickSort(a, lo, p - 1);
+  quickSort(a, p + 1, hi);
+}`,
+        js: `function quickSort(a, lo = 0, hi = a.length - 1) {
+  if (lo >= hi) return a;
+  const p = partition(a, lo, hi);
+  quickSort(a, lo, p - 1);
+  quickSort(a, p + 1, hi);
+  return a;
+}`
+      }
+    };
+
+    const SPEED_LABELS = { 1: 'Slow', 2: 'Calm', 3: 'Medium', 4: 'Fast', 5: 'Turbo' };
+    const SPEED_DELAYS = { 1: 110, 2: 60, 3: 32, 4: 14, 5: 4 };
+
+    let sortArray = [];
+    let sorting = false;
+    let stopRequested = false;
+    let comparisons = 0;
+    let swaps = 0;
+    let startTime = 0;
+    let codeLang = 'java';
+
+    function updateInfoCard() {
+      const algo = $('sort-algo').value;
+      const meta = ALGO_INFO[algo];
+      $('info-title').textContent = meta.title;
+      $('info-stable').textContent = meta.stable;
+      $('info-stable').className = meta.stable === 'Stable'
+        ? 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+        : 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+      $('info-desc').textContent = meta.desc;
+      $('comp-best').textContent = meta.best;
+      $('comp-avg').textContent = meta.avg;
+      $('comp-worst').textContent = meta.worst;
+      $('comp-space').textContent = meta.space;
+      $('code-display').textContent = meta[codeLang];
+    }
+
+    function setLang(lang) {
+      codeLang = lang;
+      $('code-lang-java').className = lang === 'java'
+        ? 'code-lang-btn text-[11px] font-medium px-2.5 py-1 rounded-md bg-indigo-600 text-white'
+        : 'code-lang-btn text-[11px] font-medium px-2.5 py-1 rounded-md text-slate-400 hover:text-white';
+      $('code-lang-js').className = lang === 'js'
+        ? 'code-lang-btn text-[11px] font-medium px-2.5 py-1 rounded-md bg-indigo-600 text-white'
+        : 'code-lang-btn text-[11px] font-medium px-2.5 py-1 rounded-md text-slate-400 hover:text-white';
+      updateInfoCard();
+    }
+
+    $('code-lang-java').addEventListener('click', () => setLang('java'));
+    $('code-lang-js').addEventListener('click', () => setLang('js'));
+    $('sort-algo').addEventListener('change', updateInfoCard);
+
+    $('btn-copy-code').addEventListener('click', () => {
+      const text = $('code-display').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('Snippet copied to clipboard')).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    });
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Snippet copied to clipboard');
+      } catch (e) {
+        showToast('Could not copy snippet');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function updateTelemetry() {
+      $('stat-comparisons').textContent = comparisons.toLocaleString();
+      $('stat-swaps').textContent = swaps.toLocaleString();
+      if (startTime) {
+        $('stat-time').textContent = ((performance.now() - startTime) / 1000).toFixed(1) + 's';
+      }
+    }
+
+    function generateArray() {
+      const n = Number($('sort-size').value);
+      sortArray = Array.from({ length: n }, () => Math.floor(Math.random() * 88) + 10);
+      comparisons = 0;
+      swaps = 0;
+      startTime = 0;
+      $('stat-time').textContent = '0.0s';
+      $('sort-status').textContent = 'Ready';
+      updateTelemetry();
+      renderBars();
+    }
+
+    function renderBars(active = {}) {
+      const container = $('bars-container');
+      container.innerHTML = '';
+      const compareSet = new Set(active.compare || []);
+      const swapSet = new Set(active.swap || []);
+      const sortedSet = active.sorted || new Set();
+
+      sortArray.forEach((val, idx) => {
+        const bar = document.createElement('div');
+        bar.className = 'bar flex-1';
+        bar.style.height = `${val}%`;
+        if (sortedSet.has(idx)) {
+          bar.style.backgroundColor = '#34d399';
+        } else if (swapSet.has(idx)) {
+          bar.style.backgroundColor = '#f43f5e';
+        } else if (compareSet.has(idx)) {
+          bar.style.backgroundColor = '#fbbf24';
+        } else {
+          bar.style.backgroundColor = '#6366f1';
+        }
+        container.appendChild(bar);
+      });
+    }
+
+    function getDelay() {
+      return SPEED_DELAYS[Number($('sort-speed').value)] || 14;
+    }
+
+    async function tick(active) {
+      renderBars(active);
+      updateTelemetry();
+      await sleep(getDelay());
+      if (stopRequested) throw new Error('STOPPED');
+    }
+
+    async function runBubble() {
+      const n = sortArray.length;
+      const sorted = new Set();
+      for (let i = 0; i < n - 1; i++) {
+        let swapped = false;
+        for (let j = 0; j < n - i - 1; j++) {
+          comparisons++;
+          await tick({ compare: [j, j + 1], sorted });
+          if (sortArray[j] > sortArray[j + 1]) {
+            [sortArray[j], sortArray[j + 1]] = [sortArray[j + 1], sortArray[j]];
+            swaps++;
+            swapped = true;
+            await tick({ swap: [j, j + 1], sorted });
+          }
+        }
+        sorted.add(n - 1 - i);
+        if (!swapped) break;
+      }
+      for (let k = 0; k < n; k++) sorted.add(k);
+      renderBars({ sorted });
+    }
+
+    async function runSelection() {
+      const n = sortArray.length;
+      const sorted = new Set();
+      for (let i = 0; i < n - 1; i++) {
+        let minIdx = i;
+        for (let j = i + 1; j < n; j++) {
+          comparisons++;
+          await tick({ compare: [minIdx, j], sorted });
+          if (sortArray[j] < sortArray[minIdx]) minIdx = j;
+        }
+        if (minIdx !== i) {
+          [sortArray[i], sortArray[minIdx]] = [sortArray[minIdx], sortArray[i]];
+          swaps++;
+          await tick({ swap: [i, minIdx], sorted });
+        }
+        sorted.add(i);
+      }
+      sorted.add(n - 1);
+      renderBars({ sorted });
+    }
+
+    async function runInsertion() {
+      const n = sortArray.length;
+      const sorted = new Set([0]);
+      for (let i = 1; i < n; i++) {
+        const key = sortArray[i];
+        let j = i - 1;
+        while (j >= 0) {
+          comparisons++;
+          await tick({ compare: [j, j + 1], sorted });
+          if (sortArray[j] > key) {
+            sortArray[j + 1] = sortArray[j];
+            swaps++;
+            await tick({ swap: [j, j + 1], sorted });
+            j--;
+          } else {
+            break;
+          }
+        }
+        sortArray[j + 1] = key;
+        sorted.add(i);
+      }
+      renderBars({ sorted });
+    }
+
+    async function runMerge() {
+      const n = sortArray.length;
+      async function mergeSortHelper(l, r) {
+        if (l >= r) return;
+        const m = Math.floor((l + r) / 2);
+        await mergeSortHelper(l, m);
+        await mergeSortHelper(m + 1, r);
+        const left = sortArray.slice(l, m + 1);
+        const right = sortArray.slice(m + 1, r + 1);
+        let i = 0, j = 0, k = l;
+        while (i < left.length && j < right.length) {
+          comparisons++;
+          await tick({ compare: [l + i, m + 1 + j] });
+          if (left[i] <= right[j]) {
+            sortArray[k] = left[i++];
+          } else {
+            sortArray[k] = right[j++];
+          }
+          swaps++;
+          await tick({ swap: [k] });
+          k++;
+        }
+        while (i < left.length) {
+          sortArray[k] = left[i++];
+          swaps++;
+          await tick({ swap: [k] });
+          k++;
+        }
+        while (j < right.length) {
+          sortArray[k] = right[j++];
+          swaps++;
+          await tick({ swap: [k] });
+          k++;
+        }
+      }
+      await mergeSortHelper(0, n - 1);
+      renderBars({ sorted: new Set(Array.from({ length: n }, (_, idx) => idx)) });
+    }
+
+    async function runQuick() {
+      const n = sortArray.length;
+      const sorted = new Set();
+      async function partition(lo, hi) {
+        const pivot = sortArray[hi];
+        let i = lo;
+        for (let j = lo; j < hi; j++) {
+          comparisons++;
+          await tick({ compare: [j, hi], sorted });
+          if (sortArray[j] < pivot) {
+            if (i !== j) {
+              [sortArray[i], sortArray[j]] = [sortArray[j], sortArray[i]];
+              swaps++;
+              await tick({ swap: [i, j], sorted });
+            }
+            i++;
+          }
+        }
+        [sortArray[i], sortArray[hi]] = [sortArray[hi], sortArray[i]];
+        swaps++;
+        await tick({ swap: [i, hi], sorted });
+        sorted.add(i);
+        return i;
+      }
+      async function qs(lo, hi) {
+        if (lo > hi) return;
+        if (lo === hi) {
+          sorted.add(lo);
+          return;
+        }
+        const p = await partition(lo, hi);
+        await qs(lo, p - 1);
+        await qs(p + 1, hi);
+      }
+      await qs(0, n - 1);
+      renderBars({ sorted: new Set(Array.from({ length: n }, (_, idx) => idx)) });
+    }
+
+    function setSortControls(running) {
+      sorting = running;
+      $('btn-sort-start').disabled = running;
+      $('btn-sort-shuffle').disabled = running;
+      $('sort-size').disabled = running;
+      $('sort-algo').disabled = running;
+      $('btn-sort-stop').disabled = !running;
+    }
+
+    $('sort-size').addEventListener('input', () => {
+      $('sort-size-val').textContent = $('sort-size').value;
+      generateArray();
+    });
+
+    $('sort-speed').addEventListener('input', () => {
+      $('sort-speed-val').textContent = SPEED_LABELS[Number($('sort-speed').value)] || 'Fast';
+    });
+
+    $('btn-sort-shuffle').addEventListener('click', generateArray);
+
+    $('btn-sort-stop').addEventListener('click', () => {
+      if (sorting) stopRequested = true;
+    });
+
+    $('btn-sort-start').addEventListener('click', async () => {
+      if (sorting) return;
+      stopRequested = false;
+      comparisons = 0;
+      swaps = 0;
+      startTime = performance.now();
+      setSortControls(true);
+      $('sort-status').textContent = 'Running...';
+      try {
+        const algo = $('sort-algo').value;
+        if (algo === 'bubble') await runBubble();
+        else if (algo === 'selection') await runSelection();
+        else if (algo === 'insertion') await runInsertion();
+        else if (algo === 'merge') await runMerge();
+        else if (algo === 'quick') await runQuick();
+        $('sort-status').textContent = 'Sorted ✓';
+        updateTelemetry();
+      } catch (e) {
+        $('sort-status').textContent = 'Stopped';
+      } finally {
+        setSortControls(false);
+        stopRequested = false;
+      }
+    });
+
+    // ---------- Pathfinding Grid ----------
+    const ROWS = 14;
+    const COLS = 28;
+    const START = [6, 4];
+    const END = [6, 23];
+    let walls = new Set();
+    let gridRunning = false;
+    let isPointerDown = false;
+    let drawMode = 'add';
+
+    const keyOf = (r, c) => `${r},${c}`;
+    const isStart = (r, c) => r === START[0] && c === START[1];
+    const isEnd = (r, c) => r === END[0] && c === END[1];
+
+    function buildGrid() {
+      const board = $('grid-board');
+      board.style.gridTemplateColumns = `repeat(${COLS}, minmax(0, 1fr))`;
+      board.innerHTML = '';
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          if (isStart(r, c)) cell.classList.add('cell-start');
+          else if (isEnd(r, c)) cell.classList.add('cell-end');
+          else if (walls.has(keyOf(r, c))) cell.classList.add('cell-wall');
+
+          cell.addEventListener('pointerdown', (e) => {
+            if (gridRunning || isStart(r, c) || isEnd(r, c)) return;
+            isPointerDown = true;
+            const k = keyOf(r, c);
+            drawMode = walls.has(k) ? 'remove' : 'add';
+            toggleWall(cell, r, c);
+            e.preventDefault();
+          });
+
+          cell.addEventListener('pointerenter', () => {
+            if (!isPointerDown || gridRunning || isStart(r, c) || isEnd(r, c)) return;
+            toggleWall(cell, r, c);
+          });
+
+          board.appendChild(cell);
+        }
+      }
+    }
+
+    document.addEventListener('pointerup', () => { isPointerDown = false; });
+
+    function toggleWall(cell, r, c) {
+      const k = keyOf(r, c);
+      if (drawMode === 'add') {
+        walls.add(k);
+        cell.classList.add('cell-wall');
+      } else {
+        walls.delete(k);
+        cell.classList.remove('cell-wall');
+      }
+    }
+
+    function clearVisuals() {
+      document.querySelectorAll('#grid-board .cell').forEach((cell) => {
+        cell.classList.remove('cell-visited', 'cell-current', 'cell-path');
+      });
+      $('grid-visited').textContent = '0';
+      $('grid-length').textContent = '0';
+    }
+
+    function cellEl(r, c) {
+      return document.querySelector(`#grid-board .cell[data-r="${r}"][data-c="${c}"]`);
+    }
+
+    $('btn-grid-clear').addEventListener('click', () => {
+      if (gridRunning) return;
+      walls.clear();
+      buildGrid();
+      clearVisuals();
+    });
+
+    $('btn-grid-maze').addEventListener('click', () => {
+      if (gridRunning) return;
+      walls.clear();
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (isStart(r, c) || isEnd(r, c)) continue;
+          if (Math.random() < 0.27) walls.add(keyOf(r, c));
+        }
+      }
+      buildGrid();
+      clearVisuals();
+    });
+
+    async function runPathfinding() {
+      if (gridRunning) return;
+      gridRunning = true;
+      clearVisuals();
+      const algo = $('path-algo').value;
+      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      const visited = new Set([keyOf(START[0], START[1])]);
+      const parent = new Map();
+      const order = [];
+      let found = false;
+
+      if (algo === 'bfs' || algo === 'dijkstra') {
+        const queue = [START];
+        while (queue.length > 0) {
+          const [r, c] = queue.shift();
+          order.push([r, c]);
+          if (isEnd(r, c)) { found = true; break; }
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr, nc = c + dc;
+            const nk = keyOf(nr, nc);
+            if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+            if (walls.has(nk) || visited.has(nk)) continue;
+            visited.add(nk);
+            parent.set(nk, keyOf(r, c));
+            queue.push([nr, nc]);
+          }
+        }
+      } else {
+        const stack = [START];
+        while (stack.length > 0) {
+          const [r, c] = stack.pop();
+          order.push([r, c]);
+          if (isEnd(r, c)) { found = true; break; }
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr, nc = c + dc;
+            const nk = keyOf(nr, nc);
+            if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+            if (walls.has(nk) || visited.has(nk)) continue;
+            visited.add(nk);
+            parent.set(nk, keyOf(r, c));
+            stack.push([nr, nc]);
+          }
+        }
+      }
+
+      for (let i = 0; i < order.length; i++) {
+        const [r, c] = order[i];
+        if (!isStart(r, c) && !isEnd(r, c)) {
+          const el = cellEl(r, c);
+          if (el) el.classList.add('cell-visited');
+        }
+        $('grid-visited').textContent = String(i + 1);
+        if (i % 3 === 0) await sleep(8);
+      }
+
+      if (found) {
+        const path = [];
+        let curr = keyOf(END[0], END[1]);
+        while (curr && curr !== keyOf(START[0], START[1])) {
+          const [r, c] = curr.split(',').map(Number);
+          path.unshift([r, c]);
+          curr = parent.get(curr);
+        }
+        for (let i = 0; i < path.length; i++) {
+          const [r, c] = path[i];
+          if (!isEnd(r, c)) {
+            const el = cellEl(r, c);
+            if (el) el.classList.add('cell-path');
+          }
+          $('grid-length').textContent = String(i + 1);
+          await sleep(22);
+        }
+        showToast(`Path found in ${path.length} steps!`);
+      } else {
+        showToast('No path available — try clearing a few walls.');
+      }
+
+      gridRunning = false;
+    }
+
+    $('btn-grid-run').addEventListener('click', runPathfinding);
+
+    // ---------- Interview Quiz ----------
+    const QUIZ = [
+      {
+        q: 'Which sorting algorithm guarantees O(n log n) worst-case time complexity and is stable?',
+        opts: ['Quick Sort', 'Merge Sort', 'Heap Sort', 'Selection Sort'],
+        ans: 1,
+        exp: 'Merge Sort always divides the array evenly (O(n log n) best, average, and worst) and preserves the relative order of equal elements.'
+      },
+      {
+        q: 'In Java, which data structure gives O(1) average lookup and insertion using key-value pairs?',
+        opts: ['ArrayList', 'TreeMap', 'HashMap', 'LinkedList'],
+        ans: 2,
+        exp: 'HashMap uses hashing for O(1) average get/put operations. TreeMap is O(log n) because it stays sorted using a Red-Black Tree.'
+      },
+      {
+        q: 'On an unweighted grid, which search algorithm always finds the shortest path?',
+        opts: ['Depth-First Search (DFS)', 'Breadth-First Search (BFS)', 'Binary Search', 'Greedy Best-First'],
+        ans: 1,
+        exp: 'BFS explores cells level by level (distance 1, 2, 3, ...), guaranteeing the shortest path on unweighted graphs.'
+      },
+      {
+        q: 'What does React’s virtual DOM reconciliation mainly optimize?',
+        opts: ['Database indexing', 'Minimizing expensive direct DOM mutations', 'CSS bundle compression', 'Java garbage collection'],
+        ans: 1,
+        exp: 'React diffs the previous and next virtual trees to apply only the minimal necessary updates to the real browser DOM.'
+      },
+      {
+        q: 'What is the auxiliary space complexity of standard iterative Binary Search?',
+        opts: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
+        ans: 0,
+        exp: 'Iterative binary search only tracks left, right, and mid pointers, so it uses O(1) extra space.'
+      },
+      {
+        q: 'In Quick Sort, what causes the worst-case O(n²) time complexity?',
+        opts: ['Random pivot choice', 'Repeatedly picking the smallest or largest element as pivot', 'Using an array of even length', 'Sorting strings instead of ints'],
+        ans: 1,
+        exp: 'Always picking an extreme pivot produces unbalanced partitions of size n − 1 and 0, degrading time complexity to O(n²).'
+      }
+    ];
+
+    let qIdx = 0;
+    let qScore = 0;
+    let qAnswered = 0;
+
+    function renderQuiz() {
+      const item = QUIZ[qIdx];
+      $('quiz-progress').textContent = `Question ${qIdx + 1} of ${QUIZ.length}`;
+      $('quiz-question').textContent = item.q;
+      $('quiz-feedback').classList.add('hidden');
+      $('btn-quiz-next').classList.add('hidden');
+      $('quiz-score').textContent = `${qScore} / ${qAnswered}`;
+
+      const optsEl = $('quiz-options');
+      optsEl.innerHTML = '';
+      item.opts.forEach((opt, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'text-left px-4 py-3 rounded-xl text-sm border border-slate-700 bg-slate-950 hover:border-indigo-500 hover:bg-slate-800/80 text-slate-200 transition';
+        btn.textContent = opt;
+        btn.addEventListener('click', () => handleAnswer(i));
+        optsEl.appendChild(btn);
+      });
+    }
+
+    function handleAnswer(selected) {
+      const item = QUIZ[qIdx];
+      qAnswered++;
+      const buttons = $('quiz-options').querySelectorAll('button');
+      buttons.forEach((btn, idx) => {
+        btn.disabled = true;
+        if (idx === item.ans) {
+          btn.className = 'text-left px-4 py-3 rounded-xl text-sm border border-emerald-500/70 bg-emerald-500/15 text-emerald-200';
+        } else if (idx === selected && selected !== item.ans) {
+          btn.className = 'text-left px-4 py-3 rounded-xl text-sm border border-rose-500/70 bg-rose-500/15 text-rose-200';
+        } else {
+          btn.className = 'text-left px-4 py-3 rounded-xl text-sm border border-slate-800 bg-slate-950/60 text-slate-500';
+        }
+      });
+
+      const fb = $('quiz-feedback');
+      const correct = selected === item.ans;
+      if (correct) qScore++;
+      $('quiz-score').textContent = `${qScore} / ${qAnswered}`;
+      fb.className = correct
+        ? 'rounded-xl p-3.5 text-xs sm:text-sm leading-relaxed border border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+        : 'rounded-xl p-3.5 text-xs sm:text-sm leading-relaxed border border-rose-500/40 bg-rose-500/10 text-rose-200';
+      fb.textContent = (correct ? 'Correct! ' : 'Not quite. ') + item.exp;
+      fb.classList.remove('hidden');
+
+      const nextBtn = $('btn-quiz-next');
+      if (qIdx < QUIZ.length - 1) {
+        nextBtn.textContent = 'Next Question';
+        nextBtn.classList.remove('hidden');
+      } else {
+        showToast(`Quiz complete! Score: ${qScore}/${QUIZ.length}`);
+      }
+    }
+
+    $('btn-quiz-next').addEventListener('click', () => {
+      if (qIdx < QUIZ.length - 1) {
+        qIdx++;
+        renderQuiz();
+      }
+    });
+
+    $('btn-quiz-restart').addEventListener('click', () => {
+      qIdx = 0;
+      qScore = 0;
+      qAnswered = 0;
+      renderQuiz();
+    });
+
+    // ---------- Initialize ----------
+    updateInfoCard();
+    generateArray();
+    buildGrid();
+    renderQuiz();
+  </script>
+</body>
+</html>
